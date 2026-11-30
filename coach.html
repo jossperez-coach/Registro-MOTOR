@@ -753,14 +753,21 @@ function renderDash(){
   const W=[...new Set(days.map(d=>d.w))].sort((a,b)=>a-b),B=[...new Set(days.map(d=>d.b))].sort((a,b)=>a-b);
   const lw=all[all.length-1].w,lb=all[all.length-1].b;
   const sw=w=>stat(all.filter(d=>d.w===w),h.objetivo),sb=b=>stat(all.filter(d=>d.b===b),h.objetivo);
-  const cw=sw(lw),pw=sw(lw-1),cb=sb(lb),pb=sb(lb-1);
-  const nDaysLw=all.filter(d=>d.w===lw).length;
+  /* indicadores y semáforo: solo con semanas cerradas (7 días). La semana en curso se ve en los gráficos, marcada */
+  const nDaysLw=all.filter(d=>d.w===lw).length,enCurso=nDaysLw<7;
+  const wc=enCurso&&lw>0?lw-1:lw;                       /* última semana cerrada */
+  const s2=w=>stat(all.filter(d=>d.w===w||d.w===w-1),h.objetivo); /* 14 días = 2 semanas cerradas */
+  const cw=sw(wc),pw=sw(wc-1),cb=s2(wc),pb=wc>=2?s2(wc-2):{};
+  const nDaysB=all.filter(d=>d.b===lb).length,bEnCurso=nDaysB<14;
+  const wLab=w=>w===lw&&enCurso?['Sem '+(w+1),'(en curso)']:'Sem '+(w+1),bLab=b=>{const t='Días '+(b*14+1)+'–'+(b*14+14);return b===lb&&bEnCurso?[t,'(en curso)']:t};
+  const dm=f=>{const d=new Date(f+'T12:00');return d.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][d.getMonth()]};
+  const rango=(a,z)=>dm(addDays(ini,a))+' al '+dm(addDays(ini,z));
   const porSem=$('pa-cvista').value==='7',zv=porSem?cw.cumpl:cb.cumpl;
   const zone=zv==null?['','Sin datos']:zv>=ver?['ok','Verde']:zv<=roj?['bad','Rojo']:['warn','Amarillo'];
   const u=h.unidad||'';
   /* encabezado */
   const sr=rows.filter(r=>r.tipo==='srbai'&&r.habito_id===h.habito_id).sort((a,b)=>a.fecha.localeCompare(b.fecha)).pop();
-  const right=el('div',{class:'hright'},el('span',{class:'zone '+zone[0],text:(porSem?'Semáforo de la semana actual: ':'Semáforo del bloque actual: ')+zone[1]+(zv==null?'':' ('+zv+' %)')}));
+  const right=el('div',{class:'hright'},el('span',{class:'zone '+zone[0],text:(porSem?'Semáforo de la semana '+(wc+1)+' ('+rango(wc*7,wc*7+6)+'): ':'Semáforo de los últimos 14 días cerrados ('+rango(Math.max(0,wc-1)*7,wc*7+6)+'): ')+zone[1]+(zv==null?'':' ('+zv+' %)')}));
   if(sr){const v=+String(sr.srbai_prom).replace(',','.');right.append(el('div',{class:'srbai'},el('span',{text:'Automaticidad (SRBAI)'}),
     el('div',{class:'meter'},el('i',{style:'width:'+Math.max(0,Math.min(100,(v-1)/4*100))+'%'})),el('b',{text:String(v).replace('.',',')+' / 5'})))}
   D.append(el('header',{class:'sh'},el('div',null,el('div',{class:'sk',text:'PANEL MOTOR · '+P}),el('div',{class:'st',text:h.habito||'Micro hábito'}),
@@ -768,14 +775,14 @@ function renderDash(){
     h.para_que?el('div',{class:'ss',style:'color:#2D3F56;font-weight:700',text:'Mi para qué: '+h.para_que}):'',
     el('div',{class:'ss',text:'Objetivo '+h.objetivo+' '+u+' · mínima '+h.minima+' '+u+' · días '+(h.dias_plan||'todos')+' · semáforo: verde desde '+ver+' %, rojo hasta '+roj+' % · del '+fmt(from)+' al '+fmt(fin)})),right));
   /* indicadores principales */
-  const wl='Semana '+(lw+1)+(nDaysLw<7?' (en curso, '+nDaysLw+' días)':'')+' frente a la semana '+lw;
+  const wl='Semana '+(wc+1)+' (última cerrada) frente a la semana '+wc+(enCurso&&lw>0?'. La semana '+(lw+1)+' está en curso ('+nDaysLw+(nDaysLw===1?' día':' días')+') y no entra en los indicadores ni en el semáforo hasta que cierre':'');
   D.append(el('div',{class:'tiles'},
-    tile('Cumplimiento',cw.cumpl==null?'—':cw.cumpl+' %',delta(cw.cumpl,pw.cumpl,1),cw.c+' de '+cw.r+' días registrados','Bloque de 14 días: '+(cb.cumpl==null?'—':cb.cumpl+' %')+(pb.cumpl!=null&&cb.cumpl!=null?' ('+(cb.cumpl-pb.cumpl>=0?'+':'−')+Math.abs(cb.cumpl-pb.cumpl)+' frente al anterior)':'')),
-    tile('Registro',cw.registro==null?'—':cw.registro+' %',delta(cw.registro,pw.registro,1),cw.r+' de '+cw.p+' días planificados','Bloque de 14 días: '+(cb.registro==null?'—':cb.registro+' %')+' · aparte del cumplimiento'),
-    tile('Dosis',cw.dosis==null?'—':cw.dosis+' %',delta(cw.dosis,pw.dosis,1),'Valor medio frente al objetivo','Bloque de 14 días: '+(cb.dosis==null?'—':cb.dosis+' %')+(pb.dosis!=null&&cb.dosis!=null?' ('+(cb.dosis-pb.dosis>=0?'+':'−')+Math.abs(cb.dosis-pb.dosis)+' frente al anterior)':'')),
+    tile('Cumplimiento',cw.cumpl==null?'—':cw.cumpl+' %',delta(cw.cumpl,pw.cumpl,1),cw.c+' de '+cw.r+' días registrados','Últimos 14 días cerrados: '+(cb.cumpl==null?'—':cb.cumpl+' %')+(pb.cumpl!=null&&cb.cumpl!=null?' ('+(cb.cumpl-pb.cumpl>=0?'+':'−')+Math.abs(cb.cumpl-pb.cumpl)+' frente a los 14 anteriores)':'')),
+    tile('Registro',cw.registro==null?'—':cw.registro+' %',delta(cw.registro,pw.registro,1),cw.r+' de '+cw.p+' días planificados','Últimos 14 días cerrados: '+(cb.registro==null?'—':cb.registro+' %')+' · aparte del cumplimiento'),
+    tile('Dosis',cw.dosis==null?'—':cw.dosis+' %',delta(cw.dosis,pw.dosis,1),'Valor medio frente al objetivo','Últimos 14 días cerrados: '+(cb.dosis==null?'—':cb.dosis+' %')+(pb.dosis!=null&&cb.dosis!=null?' ('+(cb.dosis-pb.dosis>=0?'+':'−')+Math.abs(cb.dosis-pb.dosis)+' frente a los 14 anteriores)':'')),
     tile('Días solo en la mínima',String(cw.min),delta(cw.min,lw>0?pw.min:null,0),'de '+cw.c+' días cumplidos',''),
     tile('Sin recordatorio',cw.espont==null?'—':cw.espont+' %',delta(cw.espont,pw.espont,1),'de los días cumplidos','')));
-  D.append(el('div',{class:'cap',text:wl+'. Con pocos días por semana, un solo día mueve mucho el porcentaje: el bloque de 14 días es más estable. Los días sin registro no cuentan como no cumplidos: se ven aparte, en Registro.'}));
+  D.append(el('div',{class:'cap',text:wl+'. Con pocos días por semana, un solo día mueve mucho el porcentaje: los 14 días son más estables. Los días sin registro no cuentan como no cumplidos: se ven aparte, en Registro.'}));
   /* cuadrícula de gráficos */
   const G=el('div',{class:'grid'});
   const panel=(t,body)=>el('section',{class:'pn'},el('h4',{text:t}),body);
@@ -816,15 +823,15 @@ function renderDash(){
   const bandas={id:'bandas',beforeDraw(ch){const{ctx,chartArea:a,scales:{y}}=ch;[[ver,100,'rgba(107,121,73,0.18)'],[roj,ver,'rgba(219,200,165,0.40)'],[0,roj,'rgba(165,89,66,0.16)']].forEach(([lo,hi,col])=>{ctx.fillStyle=col;ctx.fillRect(a.left,y.getPixelForValue(hi),a.right-a.left,y.getPixelForValue(lo)-y.getPixelForValue(hi))})}};
   const etiquetas={id:'etq',afterDatasetsDraw(ch){const{ctx}=ch;ch.data.datasets.forEach((ds,i)=>{if(ds.noLabel||(ds.type==='bar'&&ch.config.options.indexAxis!=='y'))return;ch.getDatasetMeta(i).data.forEach((p,j)=>{const v=ds.data[j];if(v==null)return;ctx.save();ctx.fillStyle=C.ink;ctx.font='600 10px "Nunito Sans",sans-serif';
     if(ch.config.options.indexAxis==='y'){ctx.textAlign='left';ctx.fillText(String(v),p.x+4,p.y+3)}else{ctx.textAlign='center';ctx.fillText(v+' %',p.x,p.y-9)}ctx.restore()})})}};
-  const bl=B.map(b=>'Días '+(b*14+1)+'–'+(b*14+14));
-  chart('ch-bloques',{type:'line',data:{labels:porSemana?W.map(w=>'Sem '+(w+1)):bl,datasets:[{label:'Cumplimiento',data:porSemana?W.map(w=>sw(w).cumpl):B.map(b=>sb(b).cumpl),borderColor:C.noche,backgroundColor:C.noche,borderWidth:2,pointRadius:5,pointBorderColor:'#fff',pointBorderWidth:2},{label:'Registro',noLabel:true,data:porSemana?W.map(w=>sw(w).registro):B.map(b=>sb(b).registro),borderColor:'#8E8A80',backgroundColor:'#8E8A80',borderDash:[4,4],borderWidth:1.5,pointRadius:3,pointBorderColor:'#fff',pointBorderWidth:1}]},
+  const bl=B.map(bLab);
+  chart('ch-bloques',{type:'line',data:{labels:porSemana?W.map(wLab):bl,datasets:[{label:'Cumplimiento',data:porSemana?W.map(w=>sw(w).cumpl):B.map(b=>sb(b).cumpl),borderColor:C.noche,backgroundColor:C.noche,pointBackgroundColor:porSemana?W.map(w=>w===lw&&enCurso?'#FFFFFF':C.noche):B.map(b=>b===lb&&bEnCurso?'#FFFFFF':C.noche),borderWidth:2,pointRadius:5,pointBorderColor:'#fff',pointBorderWidth:2},{label:'Registro',noLabel:true,data:porSemana?W.map(w=>sw(w).registro):B.map(b=>sb(b).registro),borderColor:'#8E8A80',backgroundColor:'#8E8A80',borderDash:[4,4],borderWidth:1.5,pointRadius:3,pointBorderColor:'#fff',pointBorderWidth:1}]},
     options:Object.assign({},base,{layout:{padding:{top:6,right:8}},scales:{x:base.scales.x,y:{min:0,max:112,ticks:{color:C.tick,font:{size:10},stepSize:20,callback:v=>v<=100?v+' %':''},grid:{color:C.grid}}}}),plugins:[bandas,etiquetas]});
   const dz=W.map(w=>sw(w).dosis),dmax=Math.max(110,...dz.filter(v=>v!=null).map(v=>v+15));
   const objLine={id:'obj',afterDraw(ch){const{ctx,chartArea:a,scales:{y}}=ch;const py=y.getPixelForValue(100);ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='#8E8A80';ctx.beginPath();ctx.moveTo(a.left,py);ctx.lineTo(a.right,py);ctx.stroke();ctx.fillStyle='#6E6B64';ctx.font='10px "Nunito Sans",sans-serif';ctx.textAlign='left';ctx.fillText('Objetivo',a.left+4,py-4);ctx.restore()}};
-  chart('ch-dosis',{type:'line',data:{labels:W.map(w=>'Sem '+(w+1)),datasets:[{data:dz,borderColor:C.comp,backgroundColor:'rgba(107,121,73,0.12)',fill:true,borderWidth:2,pointRadius:4,pointBackgroundColor:C.comp,pointBorderColor:'#fff',pointBorderWidth:2,spanGaps:true,tension:0.2}]},
+  chart('ch-dosis',{type:'line',data:{labels:W.map(wLab),datasets:[{data:dz,borderColor:C.comp,backgroundColor:'rgba(107,121,73,0.12)',fill:true,borderWidth:2,pointRadius:4,pointBackgroundColor:C.comp,pointBorderColor:'#fff',pointBorderWidth:2,spanGaps:true,tension:0.2}]},
     options:Object.assign({},base,{layout:{padding:{top:14,right:8}},scales:{x:base.scales.x,y:{min:0,max:Math.ceil(dmax/10)*10,ticks:{color:C.tick,font:{size:10},callback:v=>v+' %'},grid:{color:C.grid}}}}),plugins:[objLine,etiquetas]});
   const S=W.map(sw);
-  chart('ch-semanas',{type:'bar',data:{labels:W.map(w=>'Sem '+(w+1)),datasets:[['comp','Completo'],['min','Solo la mínima'],['no','No salió'],['sin','Sin registro']].map(([k,t])=>({type:'bar',label:t,data:S.map(s=>s[k]),backgroundColor:C[k],borderColor:'#FFFFFF',borderWidth:{top:2},maxBarThickness:26}))},
+  chart('ch-semanas',{type:'bar',data:{labels:W.map(wLab),datasets:[['comp','Completo'],['min','Solo la mínima'],['no','No salió'],['sin','Sin registro']].map(([k,t])=>({type:'bar',label:t,data:S.map(s=>s[k]),backgroundColor:C[k],borderColor:'#FFFFFF',borderWidth:{top:2},maxBarThickness:26}))},
     options:Object.assign({},base,{scales:{x:Object.assign({stacked:true},base.scales.x),y:{stacked:true,ticks:{color:C.tick,font:{size:10},stepSize:1},grid:{color:C.grid}}}})});
   const fall=days.filter(d=>d.r&&d.r.motivo);const mc={};Object.keys(MOT).forEach(k=>mc[k]=0);fall.forEach(d=>{const k=MOT[d.r.motivo]?d.r.motivo:'otra';mc[k]++});
   const hb=(id,labels,data,color)=>chart(id,{type:'bar',data:{labels,datasets:[{data,backgroundColor:color,borderRadius:4,maxBarThickness:18}]},
@@ -852,7 +859,7 @@ function renderDash(){
       options:Object.assign({},base,{layout:{padding:{top:16}},scales:{x:base.scales.x,y:yax}}),plugins:[lbl]});
     else{const c=document.getElementById('ch-pq-c'+i);c.parentNode.replaceChild(el('p',{class:'muted',style:'font-size:11px',text:mine.length?'Todavía hay pocos días por tipo para comparar (se necesitan al menos '+MINN+').':'Aún no hay respuestas de esta señal en el periodo.'}),c)}
     const wk=W.map(w=>avg(mine.filter(r=>Math.floor(ddiff(h.inicio,r.fecha)/7)===w).map(val)));
-    if(mine.length)chart('ch-pq-w'+i,{type:'line',data:{labels:W.map(w=>'Sem '+(w+1)),datasets:[{data:wk,borderColor:C.noche,backgroundColor:C.noche,borderWidth:2,pointRadius:4,pointBorderColor:'#fff',pointBorderWidth:2,spanGaps:true}]},
+    if(mine.length)chart('ch-pq-w'+i,{type:'line',data:{labels:W.map(wLab),datasets:[{data:wk,borderColor:C.noche,backgroundColor:C.noche,borderWidth:2,pointRadius:4,pointBorderColor:'#fff',pointBorderWidth:2,spanGaps:true}]},
       options:Object.assign({},base,{layout:{padding:{top:16,right:8}},scales:{x:base.scales.x,y:yax}}),plugins:[lbl]});
     else{const c=document.getElementById('ch-pq-w'+i);c.parentNode.removeChild(c)}
     const cap=document.getElementById('pq-cap'+i);

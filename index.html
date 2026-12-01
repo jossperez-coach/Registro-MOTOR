@@ -226,7 +226,7 @@ th{background:var(--soft);font-weight:700}
 <script>
 (function(){
 const KEY='motor-registro-v2', OLDKEY='motor-registro-v1', COACH='+593 992936687', MAXH=3;
-const COLS=['tipo','participante','habito_id','habito','tipo_habito','fecha','planificado','cumplio_habito','cumplio_minima','valor','objetivo','minima','unidad','sin_recordatorio','motivo','pokayoke','nota','srbai_1','srbai_2','srbai_3','srbai_4','srbai_prom','fortaleza','hito','hito_fecha','hito_alcanzado','dias_plan','inicio','verde','rojo','pokayokes','activo','para_que','senales','senal_n','senal_valor','registrado_en'];
+const COLS=['tipo','participante','habito_id','habito','tipo_habito','fecha','planificado','cumplio_habito','cumplio_minima','valor','objetivo','minima','unidad','sin_recordatorio','motivo','pokayoke','nota','srbai_1','srbai_2','srbai_3','srbai_4','srbai_prom','fortaleza','hito','hito_fecha','hito_alcanzado','dias_plan','inicio','verde','rojo','pokayokes','activo','para_que','senales','senal_n','senal_valor','registrado_en','medida','veces','meta_dia'];
 const DIAS=['L','M','X','J','V','S','D'];
 const PREGUNTA_FORTALEZAS=false; /* piloto: sin pregunta semanal de fortalezas */
 const PTIPOS=['Entorno','Señal','Compromiso','Preparación'];
@@ -283,12 +283,12 @@ function parseCSV(t){
 }
 function myRows(desde){
   const n=S.perfil.nombre,rows=[];
-  S.habitos.forEach(h=>rows.push({tipo:'plan',participante:n,habito_id:h.id,habito:h.nombre,tipo_habito:h.tipo,objetivo:h.objetivo,minima:h.minima,unidad:h.unidad,
+  S.habitos.forEach(h=>rows.push({tipo:'plan',participante:n,habito_id:h.id,habito:h.nombre,tipo_habito:h.tipo,objetivo:h.objetivo,minima:h.minima,unidad:h.unidad,medida:h.medida||'',
     dias_plan:h.dias.map((v,i)=>v?DIAS[i]:'').filter(Boolean).join(''),inicio:h.inicio,verde:h.verde,rojo:h.rojo,
     pokayokes:h.pokas.map(p=>p.tipo+': '+p.texto).join(' | '),hito:h.hito.texto,hito_fecha:h.hito.fecha,activo:h.activo?'si':'no',para_que:h.paraque||'',senales:(h.medidas&&h.medidas.length)?JSON.stringify(h.medidas):'',registrado_en:h.editado||''}));
   Object.values(S.entries).filter(e=>!desde||e.fecha>=desde).sort((a,b)=>(a.fecha+a.habito_id).localeCompare(b.fecha+b.habito_id)).forEach(e=>{const h=hab(e.habito_id)||{};
     rows.push({tipo:'diario',participante:n,habito_id:e.habito_id,habito:h.nombre||'',fecha:e.fecha,planificado:e.planificado,cumplio_habito:e.cumplio_habito,cumplio_minima:e.cumplio_minima,
-      valor:e.valor,sin_recordatorio:e.sin_recordatorio,motivo:e.motivo,pokayoke:e.pokayoke,registrado_en:e.registrado_en})});
+      valor:e.valor,sin_recordatorio:e.sin_recordatorio,motivo:e.motivo,pokayoke:e.pokayoke,registrado_en:e.registrado_en,veces:e.veces??'',meta_dia:e.meta_dia??''})});
   Object.keys(S.notas).filter(f=>!desde||f>=desde).sort().forEach(f=>rows.push({tipo:'nota',participante:n,fecha:f,nota:S.notas[f]}));
   Object.values(S.senales||{}).filter(x=>!desde||x.fecha>=desde).sort((a,b)=>(a.fecha+a.habito_id+a.n).localeCompare(b.fecha+b.habito_id+b.n)).forEach(x=>{const h=hab(x.habito_id)||{};
     rows.push({tipo:'senal',participante:n,habito_id:x.habito_id,habito:h.nombre||'',fecha:x.fecha,senal_n:x.n,senal_valor:x.valor,registrado_en:x.registrado_en})});
@@ -350,7 +350,7 @@ function renderHabList(){
   if(!S.habitos.length)L.append(el('p',{class:'muted',text:'Aún no hay hábitos.'}));
   S.habitos.forEach(h=>{
     const dias=h.dias.map((v,i)=>v?DIAS[i]:'').filter(Boolean).join(' ');
-    const top=el('div',{class:'hab-top'},el('div',null,el('h3',{text:h.nombre}),el('p',{class:'muted',text:(h.tipo==='micro'?'Micro hábito':'Hábito de la meta')+' · '+h.objetivo+' '+h.unidad+' · mínima '+h.minima+' '+h.unidad})),
+    const top=el('div',{class:'hab-top'},el('div',null,el('h3',{text:h.nombre}),el('p',{class:'muted',text:(h.tipo==='micro'?'Micro hábito':'Hábito de la meta')+' · '+(h.medida==='fraccion'?'veces que lo hiciste ÷ veces que tuviste la decisión · mínima '+h.minima+' veces':h.objetivo+' '+h.unidad+' · mínima '+h.minima+' '+h.unidad)})),
       el('span',{class:'pill'+(h.activo?' ok':''),text:h.activo?'Activo':'Archivado'}));
     const acts=el('div',{class:'inline'},
       el('button',{class:'btn sec small',text:'Editar',onclick:()=>openEditor(h.id)}),
@@ -368,9 +368,14 @@ function openEditor(id){
   const inp=(lab,key,attrs={})=>{const i=el('input',Object.assign({id:'e-'+key,value:h[key]??''},attrs));return [el('label',null,lab,i),i]};
   const tipoSel=el('select',{id:'e-tipo'},el('option',{value:'micro',text:'Micro hábito'}),el('option',{value:'meta',text:'Hábito de la meta (desde la sesión 6)'}));tipoSel.value=h.tipo;
   const [lNom,iNom]=inp('Conducta: ¿qué vas a hacer, en una frase observable?','nombre',{required:'',placeholder:'Ej.: Hacer ejercicio por la mañana'});
+  const medSel=el('select',{id:'e-medida'},el('option',{value:'cantidad',text:'Una cantidad (minutos, páginas, vasos…)'}),el('option',{value:'fraccion',text:'Veces que lo hice ÷ veces que tuve la decisión'}));medSel.value=h.medida||'cantidad';
   const [lObj,iObj]=inp('Objetivo','objetivo',{type:'number',inputmode:'decimal',min:'0',step:'any',required:'',placeholder:'30'});
   const [lUni,iUni]=inp('Unidad','unidad',{required:'',placeholder:'minutos'});
   const [lMin,iMin]=inp('Conducta mínima','minima',{type:'number',inputmode:'decimal',min:'0',step:'any',required:'',placeholder:'10'});
+  const medNota=el('p',{class:'muted',text:'Cada día anotas cuántas veces tuviste la decisión y cuántas lo hiciste. El registro calcula el porcentaje: el objetivo es hacerlo todas las veces (100 %).'});
+  const objRow=el('div',{class:'row'},lObj,lUni);
+  const syncMed=()=>{const fr=medSel.value==='fraccion';objRow.hidden=fr;medNota.hidden=!fr;iObj.required=!fr;iUni.required=!fr;lMin.firstChild.textContent=fr?'Conducta mínima (veces)':'Conducta mínima';iMin.step=fr?'1':'any'};
+  medSel.addEventListener('change',syncMed);
   const [lSen,iSen]=inp('Señal','senal',{placeholder:'Después de levantarme'});
   const [lIni,iIni]=inp('Fecha de inicio','inicio',{type:'date',required:''});
   const dias=h.dias.slice();
@@ -414,8 +419,8 @@ function openEditor(id){
   const hitoF=el('input',{id:'e-hitof',type:'date',value:h.hito.fecha||''});
   const hitoBox=el('div',{class:'row'},el('label',null,'Hito vinculado',hitoT),el('label',null,'Fecha del hito',hitoF));
   const sync=()=>hitoBox.hidden=tipoSel.value!=='meta';tipoSel.addEventListener('change',sync);sync();
-  const msg=el('p',{class:'toast'});
-  f.append(el('h3',{text:id?'Editar hábito':'Nuevo hábito'}),el('label',null,'Tipo',tipoSel),lNom,el('div',{class:'row'},lObj,lUni),el('div',{class:'row'},lMin,lSen),lIni,
+  const msg=el('p',{class:'toast'});syncMed();
+  f.append(el('h3',{text:id?'Editar hábito':'Nuevo hábito'}),el('label',null,'Tipo',tipoSel),lNom,el('label',null,'¿Cómo lo mides?',medSel),medNota,objRow,el('div',{class:'row'},lMin,lSen),lIni,
     el('div',null,el('p',{style:'font-weight:600;font-size:14px;margin-bottom:6px',text:'Días planificados'}),diasBox),
     el('div',null,el('p',{style:'font-weight:600;font-size:14px;margin-bottom:6px',text:'Poka-yokes (entorno, señal, compromiso o preparación)'}),pkBox,addPk),
     pqBox,hitoBox,el('p',{style:'font-weight:600;font-size:14px',text:'Semáforo de cumplimiento (lo acuerdan en la sesión)'}),el('div',{class:'row'},lVer,lRoj),
@@ -423,7 +428,8 @@ function openEditor(id){
   f.addEventListener('submit',e=>{e.preventDefault();
     if(!dias.some(Boolean)){msg.textContent='Elige al menos un día.';return}
     if(!id&&activos().length>=MAXH){msg.textContent='Ya tienes 3 hábitos activos.';return}
-    Object.assign(h,{tipo:tipoSel.value,nombre:iNom.value.trim(),objetivo:iObj.value,unidad:iUni.value.trim(),minima:iMin.value,senal:iSen.value.trim(),inicio:iIni.value||today(),
+    const fr=medSel.value==='fraccion';
+    Object.assign(h,{tipo:tipoSel.value,nombre:iNom.value.trim(),medida:fr?'fraccion':'cantidad',objetivo:fr?'100':iObj.value,unidad:fr?'%':iUni.value.trim(),minima:iMin.value,senal:iSen.value.trim(),inicio:iIni.value||today(),
       dias:dias.map(v=>v?1:0),verde:+iVer.value||80,rojo:+iRoj.value||40,pokas:pk.filter(p=>p.texto.trim()).map(p=>({tipo:p.tipo,texto:p.texto.trim()})),paraque:pq.value.trim(),
       medidas:md.filter(m=>m.pregunta.trim()).slice(0,2).map(m=>({pregunta:m.pregunta.trim(),tipo:m.tipo,bajo:m.tipo==='escala'?m.bajo.trim():'',alto:m.tipo==='escala'?m.alto.trim():'',unidad:m.tipo==='numero'?m.unidad.trim():'',siguiente:!!m.siguiente})),editado:new Date().toISOString()});
     if(h.hito.texto!==hitoT.value.trim()||h.hito.fecha!==hitoF.value){h.hito={texto:hitoT.value.trim(),fecha:hitoF.value,alcanzado:'',fortaleza:'',respondido:''}}
@@ -458,6 +464,32 @@ async function askMotivo(h,pregunta){
   if(m==='pokayoke'){bot('¿Cuál protección falló?');pk=await choose(h.pokas.map(p=>[p.tipo+': '+p.texto,p.tipo+': '+p.texto]))}
   return [m,pk];
 }
+/* Hábito medido como fracción: veces que lo hizo ÷ veces que tuvo la decisión (nunca más de 100 %) */
+function askInt(def,unit,max){const id=runId;return new Promise(res=>{const a=$('answers');a.innerHTML='';
+  const i=el('input',{type:'number',inputmode:'numeric',min:'0',step:'1',id:'chat-valor','aria-label':'Número de '+unit});i.value=def;if(max!=null)i.max=String(max);
+  const err=el('p',{class:'toast'});
+  const go=()=>{if(id!==runId)return;const v=i.value.trim();
+    if(v===''||!/^\d+$/.test(v)){err.textContent='Escribe un número entero.';i.focus();return}
+    if(max!=null&&+v>max){err.textContent='No puede ser más de '+max+': son las veces que tuviste la decisión.';i.focus();return}
+    a.innerHTML='';me(v+' '+unit);res(+v)};
+  i.addEventListener('keydown',e=>{if(e.key==='Enter')go()});a.append(el('div',{class:'inline'},i,el('button',{class:'btn',text:'Listo',onclick:go})),err);i.focus({preventScroll:true})})}
+async function registroFraccion(h,e,my){
+  const ult=Object.values(S.entries).filter(x=>x.habito_id===h.id&&+x.meta_dia>0).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
+  bot('«'+h.nombre+'»: ¿cuántas veces tuviste la decisión ese día?');
+  const n=await askInt(ult?ult.meta_dia:'','veces');if(my!==runId)return 'stop';
+  e.meta_dia=String(n);
+  if(n===0){e.planificado='no';e.cumplio_habito='no';e.cumplio_minima='no';e.veces='0';e.valor='';
+    bot('Ese día no tuviste la decisión, así que no cuenta para tu cumplimiento. Queda anotado.');return}
+  bot('¿Cuántas de esas '+n+' veces lo hiciste?');
+  const v=await askInt('','de '+n,n);if(my!==runId)return 'stop';
+  e.veces=String(v);e.valor=String(Math.round(v/n*100));
+  const minV=Math.min(+h.minima||0,n);
+  if(v===n){e.cumplio_habito='si';e.cumplio_minima='si';bot('¡Todas las veces! '+v+' de '+n+' (100 %). Lo registro como hábito completo.')}
+  else if(v>=minV&&v>0){e.cumplio_habito='no';e.cumplio_minima='si';bot('Lo registro como conducta mínima: '+v+' de '+n+' ('+e.valor+' %). Eso también cuenta.');
+    [e.motivo,e.pokayoke]=await askMotivo(h,'¿Qué pasó las veces que no lo hiciste?')}
+  else{e.cumplio_habito='no';e.cumplio_minima='no';
+    [e.motivo,e.pokayoke]=await askMotivo(h,v+' de '+n+' ('+e.valor+' %): no llegó a la mínima ('+h.minima+' veces), así que lo registro como un día que no salió. Es un dato, no un fracaso. ¿Qué pasó?')}
+}
 async function startChat(){
   if(!activos().length)return;const my=++runId;
   const f=addDays(today(),-dayK);
@@ -474,6 +506,9 @@ async function startChat(){
     const pl=planned(h,f);
     if(!pl){bot('Hoy es tu día libre de «'+h.nombre+'».');const r=await choose([['Descansé','no',true],['Igual lo hice','si']]);if(r==='no'){delete S.entries[f+'|'+h.id];save();continue}}
     const e={habito_id:h.id,fecha:f,planificado:pl?'si':'no',cumplio_habito:'',cumplio_minima:'',valor:'',sin_recordatorio:'',motivo:'',pokayoke:''};
+    if(h.medida==='fraccion'){
+      const r=await registroFraccion(h,e,my);if(r==='stop')return;
+    }else{
     bot('¿Cumpliste «'+h.nombre+'» ('+h.objetivo+' '+h.unidad+')?');
     if(await choose([['Sí','si'],['No','no']])==='si'){
       e.cumplio_habito='si';e.cumplio_minima='si';bot('¿Cuánto hiciste?');e.valor=await askNumber(h.objetivo,h.unidad);
@@ -496,6 +531,7 @@ async function startChat(){
         e.cumplio_minima='no';e.valor='0';
         [e.motivo,e.pokayoke]=await askMotivo(h,'Gracias por registrarlo: es un dato, no un fracaso. ¿Qué pasó?');
       }
+    }
     }
     if(e.cumplio_minima==='si'){bot('¿Lo hiciste sin que nada te lo recordara?');e.sin_recordatorio=await choose([['Sí, solo/a','si'],['Necesité recordatorio','no']])}
     e.registrado_en=new Date().toISOString();S.entries[f+'|'+h.id]=e;save();registrados++;
@@ -573,7 +609,7 @@ function renderDias(){
   const rows=Object.values(S.entries).sort((a,b)=>(b.fecha+a.habito_id).localeCompare(a.fecha+b.habito_id));
   if(!rows.length)T.append(el('tr',null,el('td',{colspan:'6',text:'Aún no hay registros. Empieza en «Registrar».'})));
   rows.forEach(e=>{const h=hab(e.habito_id)||{nombre:'—',unidad:''};const mot=(MOTIVOS.find(m=>m[0]===e.motivo)||['',''])[1];
-    T.append(el('tr',null,...[fmt(e.fecha),h.nombre,e.cumplio_habito==='si'?'Completo':e.cumplio_minima==='si'?'Mínima':'No salió',e.valor+' '+h.unidad,e.sin_recordatorio||'—',e.pokayoke||mot||''].map(x=>el('td',{text:x}))))});
+    T.append(el('tr',null,...[fmt(e.fecha),h.nombre,e.cumplio_habito==='si'?'Completo':e.cumplio_minima==='si'?'Mínima':'No salió',(h.medida==='fraccion'&&e.meta_dia!==undefined&&e.meta_dia!==''?(+e.meta_dia?e.veces+' de '+e.meta_dia+' ('+e.valor+' %)':'Sin ocasión'):e.valor+' '+h.unidad),e.sin_recordatorio||'—',e.pokayoke||mot||''].map(x=>el('td',{text:x}))))});
 }
 
 /* ---------- ENVIAR ---------- */
@@ -599,11 +635,11 @@ $('e-copiar').addEventListener('click',async()=>{const t='Registro MOTOR · '+S.
   try{await navigator.clipboard.writeText(t);$('e-toast').textContent='Copiado. Pégalo en el chat de WhatsApp con tu coach.'}catch(e){showText();$('e-toast').textContent='Selecciona el texto y cópialo.'}});
 $('e-restaurar').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;let rows;try{rows=await readFileRows(file)}catch(err){$('e-toast').textContent='No pude leer ese archivo.';return}
   {let n=0;rows.forEach(o=>{
-    if(o.tipo==='plan'&&!hab(o.habito_id)){S.habitos.push({id:o.habito_id,tipo:o.tipo_habito||'micro',nombre:o.habito,objetivo:o.objetivo,unidad:o.unidad,minima:o.minima,senal:'',
+    if(o.tipo==='plan'&&!hab(o.habito_id)){S.habitos.push({id:o.habito_id,tipo:o.tipo_habito||'micro',nombre:o.habito,objetivo:o.objetivo,unidad:o.unidad,minima:o.minima,medida:o.medida||'',senal:'',
       dias:DIAS.map(d=>(o.dias_plan||'LMXJVSD').includes(d)?1:0),inicio:o.inicio||today(),verde:+o.verde||80,rojo:+o.rojo||40,
       pokas:(o.pokayokes||'').split(' | ').filter(Boolean).map(s=>{const i=s.indexOf(': ');return{tipo:s.slice(0,i),texto:s.slice(i+2)}}),
       hito:{texto:o.hito||'',fecha:o.hito_fecha||'',alcanzado:'',fortaleza:'',respondido:''},activo:o.activo!=='no',paraque:o.para_que||'',medidas:leerMedidas(o.senales)});if(!S.perfil.nombre)S.perfil.nombre=o.participante}
-    if(o.tipo==='diario'){const k=o.fecha+'|'+o.habito_id;if(!S.entries[k]){S.entries[k]={habito_id:o.habito_id,fecha:o.fecha,planificado:o.planificado,cumplio_habito:o.cumplio_habito,cumplio_minima:o.cumplio_minima,valor:o.valor,sin_recordatorio:o.sin_recordatorio,motivo:o.motivo,pokayoke:o.pokayoke,registrado_en:o.registrado_en};n++}}
+    if(o.tipo==='diario'){const k=o.fecha+'|'+o.habito_id;if(!S.entries[k]){S.entries[k]={habito_id:o.habito_id,fecha:o.fecha,planificado:o.planificado,cumplio_habito:o.cumplio_habito,cumplio_minima:o.cumplio_minima,valor:o.valor,sin_recordatorio:o.sin_recordatorio,motivo:o.motivo,pokayoke:o.pokayoke,registrado_en:o.registrado_en,veces:o.veces||'',meta_dia:o.meta_dia||''};n++}}
     if(o.tipo==='nota'&&!S.notas[o.fecha])S.notas[o.fecha]=o.nota;
     if(o.tipo==='senal'&&o.senal_n){S.senales=S.senales||{};const k=o.fecha+'|'+o.habito_id+'|'+o.senal_n;if(!S.senales[k])S.senales[k]={habito_id:o.habito_id,fecha:o.fecha,n:+o.senal_n,valor:o.senal_valor,registrado_en:o.registrado_en}}
   });save();$('e-toast').textContent=n+' registro'+(n===1?'':'s')+' restaurado'+(n===1?'':'s')+'.'}});

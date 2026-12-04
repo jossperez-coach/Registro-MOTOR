@@ -72,6 +72,11 @@ input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible{out
 .chip[aria-pressed="true"]{border-color:var(--noche);background:var(--noche);color:var(--bg)}
 .hab{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:12px;padding:12px}
 .hab-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.sem-head h2{margin:0;font-family:var(--f-display)} .sem-sema{background:var(--olivo);color:var(--olivo-ink);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:4px}
+.sem-sema.warn{background:var(--arena);color:var(--ink)} .sem-sema.bad{background:var(--terra);color:#FAF7F2} .sem-sema.none{background:var(--soft);color:var(--ink)}
+.sem-big{font-family:var(--f-display);font-size:38px;line-height:1.1;font-weight:600} .sem-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:12px;font-weight:700}
+.sem-week .dot{width:34px;height:34px;border-radius:17px;margin:4px auto 0} .sem-vuelta{background:var(--arena);border-radius:12px;padding:14px 16px} .sem-count{border:1.5px solid var(--part);border-radius:12px;padding:14px 16px;display:flex;gap:14px;align-items:center}
+.sem-count b.n{font-family:var(--f-display);font-size:34px;color:var(--noche)} .sem-bar{display:grid;grid-template-columns:118px 1fr 34px;gap:8px;align-items:center;font-size:14px} .sem-bar i{display:block;height:12px;border-radius:6px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--soft);color:var(--ink)}
 .pill.ok{background:var(--ok-bg);color:var(--ok-ink)} .pill.warn{background:var(--warn-bg);color:var(--warn-ink)} .pill.bad{background:var(--bad-bg);color:var(--bad-ink)}
 .dots{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}
@@ -107,7 +112,7 @@ th{background:var(--soft);font-weight:700}
     <div class="brand"><b>MOTOR</b><span>Del talento al hábito · registro diario</span></div>
     <nav id="nav" hidden>
       <button data-v="registrar" id="nav-registrar">Registrar</button>
-      <button data-v="dias" id="nav-dias">Mis días</button>
+      <button data-v="dias" id="nav-dias">Mi semana</button>
       <button data-v="enviar" id="nav-enviar">Enviar</button>
       <button data-v="plan" id="nav-plan">Mi plan</button>
     </nav>
@@ -160,6 +165,7 @@ th{background:var(--soft);font-weight:700}
 
   <!-- MIS DÍAS -->
   <section id="v-dias" hidden>
+    <div id="semana-box" style="display:flex;flex-direction:column;gap:14px"></div>
     <div class="card">
       <h2>Tus últimos 14 días</h2>
       <div id="dias-habitos" style="display:flex;flex-direction:column;gap:14px"></div>
@@ -591,8 +597,68 @@ function srbaiDue(h,f){
   return S.srbai.some(s=>s.habito_id===h.id&&s.fecha>=last)?'':last;
 }
 
-/* ---------- MIS DÍAS ---------- */
+/* ---------- MI SEMANA (resumen de la última semana cerrada; datos, no juicio) ---------- */
+const DIAS_N=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+function estadoDia(h,f){const e=S.entries[f+'|'+h.id];
+  if(f<h.inicio)return 'antes';
+  if(e&&e.meta_dia==='0')return 'libre';
+  if(e)return e.cumplio_habito==='si'?'full':e.cumplio_minima==='si'?'part':'miss';
+  return planned(h,f)?'sin':'libre'}
+function renderSemana(){
+  const box=$('semana-box');box.innerHTML='';const t=today();
+  activos().forEach(h=>{
+    const card=el('div',{class:'card'});box.append(card);
+    /* semanas de 7 días desde el inicio del hábito; solo se resume una semana ya cerrada */
+    const n=Math.floor((parse(t)-parse(h.inicio))/864e5);
+    const wc=Math.floor(n/7)-1;
+    if(wc<0){const cierre=addDays(h.inicio,6);
+      card.append(el('div',{class:'sem-head'},el('div',{class:'muted',text:'MI SEMANA · '+h.nombre}),el('h2',{text:'Tu primera semana termina el '+DIAS_N[wd(cierre)]+' '+parse(cierre).getDate()})),
+        el('p',{class:'muted',text:'Al día siguiente verás aquí tu semáforo y tu semana. Mientras, tus días están más abajo.'}));return}
+    const ini=addDays(h.inicio,wc*7),fin=addDays(ini,6),dias=[...Array(7)].map((_,i)=>addDays(ini,i));
+    const st=dias.map(f=>estadoDia(h,f));
+    const reg=dias.filter((f,i)=>['full','part','miss'].includes(st[i])&&planned(h,f));
+    const plan=dias.filter((f,i)=>planned(h,f)&&st[i]!=='libre');
+    const ok=reg.filter(f=>['full','part'].includes(estadoDia(h,f)));
+    const cum=reg.length?Math.round(ok.length/reg.length*100):null;
+    const [zc,zl]=zone(cum,h);
+    const dm=f=>parse(f).getDate()+' '+parse(f).toLocaleDateString('es-EC',{month:'short'}).replace('.','');
+    card.append(el('div',{class:'sem-head'},el('div',{class:'muted',style:'font-size:13px;font-weight:700;letter-spacing:.04em',text:'MI SEMANA · SEMANA '+(wc+1)}),
+      el('h2',{text:dm(ini)+' al '+dm(fin)}),el('div',{class:'muted',text:h.nombre+' · mínima '+h.minima+' '+(h.medida==='fraccion'?'veces':h.unidad)})));
+    card.append(el('div',{class:'sem-sema '+(zc||'none')},el('div',{style:'font-size:13px;font-weight:700;letter-spacing:.04em',text:'TU SEMÁFORO'}),
+      el('div',null,el('span',{class:'sem-big',text:cum==null?'—':cum+' %'}),el('b',{style:'font-size:18px;margin-left:10px',text:zl})),
+      el('div',{text:reg.length?ok.length+' de '+reg.length+' días registrados con al menos la mínima.':'Esta semana no hay días registrados.'}),
+      plan.length&&reg.length<plan.length?el('div',{style:'font-size:14px',text:'Registraste '+reg.length+' de '+plan.length+' días planificados. El registro se mira aparte: no baja tu semáforo.'}):null));
+    const wk=el('div',{class:'sem-week',role:'img','aria-label':'Día a día de la semana'});
+    dias.forEach((f,i)=>{const c=st[i];const lab=DIAS_N[wd(f)]+' '+parse(f).getDate()+': '+({full:'hábito completo',part:'solo la mínima',miss:'no salió',sin:'sin registro',libre:'día libre',antes:'antes de empezar'})[c];
+      wk.append(el('div',{title:lab},el('span',{text:DIAS[wd(f)]}),el('div',{class:'dot'+(c==='full'?' full':c==='part'?' part':c==='miss'?' miss':c==='libre'?' free':'')})))});
+    card.append(el('h3',{text:'Día a día'}),wk);
+    /* volver al día siguiente: un día que no salió y el siguiente día planificado con registro sí salió */
+    const vueltas=[];let prev=null;
+    for(let f=h.inicio;f<t;f=addDays(f,1)){if(!planned(h,f))continue;const c=estadoDia(h,f);if(c==='sin'||c==='libre')continue;
+      if(prev&&prev.c==='miss'&&(c==='full'||c==='part'))vueltas.push([prev.f,f]);prev={f,c}}
+    if(vueltas.length){const ult=vueltas[vueltas.length-1];const enSem=ult[1]>=ini&&ult[1]<=fin;
+      card.append(el('div',{class:'sem-vuelta'},el('b',{text:enSem?'El '+DIAS_N[wd(ult[0])]+' no salió, el '+DIAS_N[wd(ult[1])]+' volviste.':'Ya has vuelto después de un día que no salió.'}),
+        el('div',{style:'font-size:14px',text:'Volver es lo que sostiene un hábito. Lo has hecho '+(vueltas.length===1?'1 vez':vueltas.length+' veces')+'.'})))}
+    /* contador que solo suma */
+    const total=Object.values(S.entries).filter(e=>e.habito_id===h.id&&e.cumplio_minima==='si'&&e.meta_dia!=='0').length;
+    card.append(el('div',{class:'sem-count'},el('b',{class:'n',text:String(total)}),el('div',{style:'font-size:14px'},
+      (total===1?'día':'días')+' con al menos la mínima desde que empezaste. ',el('b',{text:'Este número solo suma: un día que no sale no lo borra.'}))));
+    /* mi para qué: primera señal numérica, días con hábito completo frente al resto (mínimo 3 días por grupo) */
+    const mi=(h.medidas||[]).findIndex(m=>m&&m.pregunta&&(m.tipo==='escala'||m.tipo==='numero'));
+    if(mi>=0){const m=h.medidas[mi];const a=[],b=[];
+      Object.values(S.senales||{}).filter(x=>x.habito_id===h.id&&x.n===mi+1&&x.valor!==''&&!isNaN(+x.valor)).forEach(x=>{const c=estadoDia(h,x.fecha);if(c==='full')a.push(+x.valor);else if(c==='part'||c==='miss'||c==='libre')b.push(+x.valor)});
+      const avg=v=>v.reduce((p,q)=>p+q,0)/v.length,f1=v=>String(Math.round(v*10)/10).replace('.',',');
+      const pq=el('div',{class:'card',style:'margin:0;padding:14px 16px;gap:8px'},el('div',{style:'font-size:13px;font-weight:700;letter-spacing:.04em',text:'MI PARA QUÉ · '+m.pregunta.toUpperCase()}));
+      if(a.length>=3&&b.length>=3){const max=m.tipo==='escala'?5:Math.max(avg(a),avg(b))||1;
+        pq.append(el('div',{class:'sem-bar'},el('span',{text:'Días con hábito'}),el('span',{style:'background:var(--soft);border-radius:6px'},el('i',{style:'background:var(--olivo);width:'+Math.min(100,avg(a)/max*100)+'%'})),el('b',{text:f1(avg(a))})),
+          el('div',{class:'sem-bar'},el('span',{text:'Resto de días'}),el('span',{style:'background:var(--soft);border-radius:6px'},el('i',{style:'background:var(--noche);width:'+Math.min(100,avg(b)/max*100)+'%'})),el('b',{text:f1(avg(b))})),
+          el('div',{class:'muted',style:'font-size:12px',text:'Es tu percepción y muestra que van juntos, no que el hábito lo cause. Lo conversamos en sesión.'}))}
+      else pq.append(el('div',{class:'muted',style:'font-size:14px',text:'Aún faltan datos: se compara cuando haya al menos 3 días con hábito completo y 3 días del resto.'}));
+      card.append(pq)}
+  });
+}
 function renderDias(){
+  renderSemana();
   const box=$('dias-habitos');box.innerHTML='';const t=today();
   activos().forEach(h=>{
     const dots=el('div',{class:'dots'});

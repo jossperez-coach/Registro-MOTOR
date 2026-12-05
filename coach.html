@@ -900,7 +900,7 @@ function kpi(v,l){return el('div',{class:'kpi'},el('b',{text:v}),el('span',{text
 /* ---------- inicio ---------- */
 const h0=location.hash.slice(1);
 /* ---------- AVISOS: quién no está registrando ---------- */
-const AVISOS_URL=''; /* la misma dirección que en el registro */
+const AVISOS_URL='https://script.google.com/macros/s/AKfycbwhPfZtcxEDQp8tXrCXQVpjZs8dJfCUirx1EEpS6-cw98uSRCvGdsBY5RFPzxYE6QQh/exec'; /* la misma dirección que en el registro */
 const AV_KEY='motor-avisos-clave',AV_CONT='motor-avisos-contactos';
 const avGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},avSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function avContactos(){try{return JSON.parse(avGet(AV_CONT)||'{}')}catch(e){return {}}}

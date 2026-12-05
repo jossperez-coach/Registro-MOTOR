@@ -132,6 +132,15 @@ th{background:var(--soft);font-weight:700}
           <label>Hora del recordatorio<input id="p-hora" type="time" value="20:00"></label>
           <label>WhatsApp de tu coach<input id="p-coach" type="tel" inputmode="tel"></label>
         </div>
+        <div class="recor">
+          <p class="muted" style="margin:0 0 8px;font-size:13px">Esta página no envía avisos por sí sola. Crea tu recordatorio diario en el calendario de tu teléfono, a la hora que elegiste:</p>
+          <div class="row">
+            <a class="btn sec" id="p-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar (Android)</a>
+            <button type="button" class="btn sec" id="p-ics">Calendario del iPhone</button>
+          </div>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">Revisa que el evento se repita todos los días y guárdalo.</p>
+          <p class="toast" id="p-rtoast"></p>
+        </div>
         <label>Código de seguimiento <span class="muted" style="font-weight:400">(opcional, te lo da tu coach)</span><input id="p-codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="Ej.: ANA-7K3"></label>
         <p class="muted" style="margin:-6px 0 0;font-size:13px">Si lo pones, el registro le avisa a tu coach <b>solo la fecha</b> en que registras, para recordarte si pasan varios días. Lo que hiciste, tus motivos y tus notas siguen solo en este teléfono.</p>
         <h3>Tus fortalezas <span class="muted" style="font-weight:400">(desde la sesión 2)</span></h3>
@@ -192,12 +201,6 @@ th{background:var(--soft);font-weight:700}
       <textarea id="e-texto" rows="5" readonly hidden></textarea>
       <p class="toast" id="e-toast"></p>
       <p class="muted">Si el mensaje es muy largo, WhatsApp podría no abrirlo completo: en ese caso usa «Copiar como texto» y pégalo en el chat.</p>
-    </div>
-    <div class="card">
-      <h2>Recordatorio diario</h2>
-      <p>Crea un evento que se repite cada día a tu hora de recordatorio.</p>
-      <a class="btn sec" id="e-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Añadir a Google Calendar</a>
-      <p class="muted">Revisa que diga «Todos los días» y toca «Guardar». En iPhone sin Google Calendar: abre Recordatorios, crea «Registra tu hábito», activa la hora y elige Repetir: Diariamente.</p>
     </div>
     <div class="card">
       <h2>Copia de seguridad</h2>
@@ -353,8 +356,24 @@ document.querySelectorAll('#nav button').forEach(b=>b.addEventListener('click',(
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(views.includes(h))show(h)});
 
 /* ---------- MI PLAN ---------- */
+/* ---------- recordatorio diario (lo crea el calendario del teléfono; la página no envía avisos) ---------- */
+const REC_TXT='Registra tu hábito',REC_DET='Menos de un minuto: abre tu registro MOTOR y responde.';
+function recTimes(){const [hh,mm]=($('p-hora').value||S.perfil.hora||'20:00').split(':'),d=new Date();
+  const ini=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+hh,+mm),fin=new Date(ini.getTime()+5*60000);
+  const f=x=>x.getFullYear()+pad(x.getMonth()+1)+pad(x.getDate())+'T'+pad(x.getHours())+pad(x.getMinutes())+'00';return [f(ini),f(fin)]}
+function updRecordatorio(){const [a,b]=recTimes();
+  $('p-gcal').href='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(REC_TXT)+'&details='+encodeURIComponent(REC_DET+' '+location.href.split('#')[0])+'&dates='+a+'/'+b+'&recur='+encodeURIComponent('RRULE:FREQ=DAILY')}
+$('p-hora').addEventListener('input',updRecordatorio);
+$('p-ics').addEventListener('click',()=>{const [a,b]=recTimes(),now=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Programa MOTOR//Registro//ES','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:motor-'+Date.now()+'@registro-motor','DTSTAMP:'+now,'DTSTART:'+a,'DTEND:'+b,'RRULE:FREQ=DAILY','SUMMARY:'+REC_TXT,'DESCRIPTION:'+REC_DET,'URL:'+location.href.split('#')[0],
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+REC_TXT,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(ios){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);$('p-rtoast').textContent='Toca «Añadir» o «Añadir todo» para guardarlo en tu calendario.';return}
+  try{const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})),x=document.createElement('a');x.href=url;x.download='recordatorio-motor.ics';document.body.append(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);$('p-rtoast').textContent='Archivo descargado: ábrelo para añadirlo a tu calendario.'}catch(e){$('p-rtoast').textContent='No se pudo crear el archivo. Crea el recordatorio a mano en tu calendario.'}
+});
+
 function renderPlan(){
-  const p=S.perfil;$('p-codigo').value=p.codigo||'';$('p-nombre').value=p.nombre;$('p-hora').value=p.hora||'20:00';$('p-coach').value=p.coach||COACH;$('p-diafort').value=String(p.diaFort??4);
+  const p=S.perfil;$('p-codigo').value=p.codigo||'';$('p-nombre').value=p.nombre;$('p-hora').value=p.hora||'20:00';$('p-coach').value=p.coach||COACH;$('p-diafort').value=String(p.diaFort??4);updRecordatorio();
   const box=$('p-forts');box.innerHTML='';
   for(let i=0;i<5;i++)box.append(el('input',{id:'p-fort-'+i,placeholder:'Fortaleza '+(i+1),'aria-label':'Fortaleza '+(i+1),value:p.fortalezas[i]||''}));
   renderHabList();
@@ -717,10 +736,6 @@ function renderEnviar(){
   $('e-cuenta').textContent=n?n+' registro'+(n>1?'s':'')+' diario'+(n>1?'s':'')+' en este envío.':'Aún no tienes registros en este periodo.';
   $('e-toast').textContent='';$('e-texto').hidden=true;
   $('e-whatsapp').href='https://wa.me/'+waNum(S.perfil.coach)+'?text='+encodeURIComponent('Registro MOTOR · '+S.perfil.nombre+'\n'+toCSV(rows));
-  const [hh,mm]=(S.perfil.hora||'20:00').split(':'),d=new Date(),day=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());
-  const end=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+hh,+mm+5);
-  $('e-gcal').href='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('Registra tu hábito')+'&details='+encodeURIComponent('Menos de un minuto: abre tu registro MOTOR y responde.')+
-    '&dates='+day+'T'+hh+mm+'00/'+end.getFullYear()+pad(end.getMonth()+1)+pad(end.getDate())+'T'+pad(end.getHours())+pad(end.getMinutes())+'00&recur='+encodeURIComponent('RRULE:FREQ=DAILY');
 }
 function showText(){const ta=$('e-texto');ta.value=toCSV(envioRows());ta.hidden=false;ta.focus();ta.select()}
 $('e-descargar').addEventListener('click',()=>{const x=toXlsx([['Registros',envioRows(),COLS]]);if(!x){$('e-toast').textContent='No se pudo preparar el Excel. Usa «Copiar como texto».';showText();return}saveFile(fileName(),x,$('e-toast'),showText)});

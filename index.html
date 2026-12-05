@@ -68,6 +68,8 @@ input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible{out
 .inline{display:flex;gap:8px;width:100%;flex-wrap:wrap}
 .inline input{flex:1;min-width:120px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip-sel{width:auto;padding:6px 10px;background:var(--surface)}
+.chip-sel.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .chip{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer;min-width:44px}
 .chip[aria-pressed="true"]{border-color:var(--noche);background:var(--noche);color:var(--bg)}
 .hab{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:12px;padding:12px}
@@ -158,7 +160,7 @@ th{background:var(--soft);font-weight:700}
     <div class="card">
       <div class="hab-top">
         <h2 id="r-titulo">Hoy</h2>
-        <div class="chips"><button class="chip" id="d-hoy" aria-pressed="true">Hoy</button><button class="chip" id="d-ayer" aria-pressed="false">Ayer</button></div>
+        <div class="chips"><button class="chip" id="d-hoy" aria-pressed="true">Hoy</button><button class="chip" id="d-ayer" aria-pressed="false">Ayer</button><select class="chip chip-sel" id="d-otro" aria-label="Registrar otro día pasado"><option value="">Otro día…</option></select></div>
       </div>
       <div class="chat" id="chat" aria-live="polite"></div>
       <div class="answers" id="answers"></div>
@@ -227,7 +229,7 @@ th{background:var(--soft);font-weight:700}
     </div>
   </section>
 
-  <p class="foot">Programa piloto · diseñado por Josselyn Pérez</p>
+  <p class="foot">Programa MOTOR · diseñado por Josselyn Pérez</p>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -462,8 +464,16 @@ function closeEditor(){$('h-editor').hidden=true;$('h-editor').innerHTML='';$('h
 
 /* ---------- REGISTRAR (conversación) ---------- */
 let dayK=0,runId=0;
-function setDay(k){dayK=k;$('d-hoy').setAttribute('aria-pressed',k===0);$('d-ayer').setAttribute('aria-pressed',k===1);startChat()}
+const DIAS_ATRAS=7;
+/* registrado después: se guardó 2 o más días después de la fecha del registro */
+function tarde(e){if(!e||!e.registrado_en)return false;const d=new Date(e.registrado_en);if(isNaN(d))return false;return Math.round((parse(iso(d))-parse(e.fecha))/864e5)>=2}
+function fillOtro(){const sel=$('d-otro');const ini=activos().map(h=>h.inicio).sort()[0]||today();
+  sel.innerHTML='';sel.append(el('option',{value:'',text:'Otro día…'}));
+  for(let k=2;k<=DIAS_ATRAS;k++){const f=addDays(today(),-k);if(f<ini)break;sel.append(el('option',{value:String(k),text:fmt(f)}))}
+  sel.hidden=sel.options.length<2;sel.value=dayK>=2?String(dayK):'';sel.classList.toggle('on',dayK>=2)}
+function setDay(k){dayK=k;$('d-hoy').setAttribute('aria-pressed',k===0);$('d-ayer').setAttribute('aria-pressed',k===1);fillOtro();startChat()}
 $('d-hoy').addEventListener('click',()=>setDay(0));$('d-ayer').addEventListener('click',()=>setDay(1));
+$('d-otro').addEventListener('change',e=>{const k=+e.target.value;if(k>=2)setDay(k)});
 const bot=t=>$('chat').append(el('div',{class:'msg bot',text:t}));
 const me=t=>$('chat').append(el('div',{class:'msg me',text:t}));
 const tag=t=>$('chat').append(el('p',{class:'tag',text:t}));
@@ -515,10 +525,11 @@ async function startChat(){
   if(!activos().length)return;const my=++runId;
   const f=addDays(today(),-dayK);
   $('chat').innerHTML='';$('answers').innerHTML='';
-  $('r-titulo').textContent=(dayK===0?'Hoy':'Ayer')+' · '+fmt(f);
+  $('r-titulo').textContent=(dayK===0?'Hoy':dayK===1?'Ayer':'Día pasado')+' · '+fmt(f);fillOtro();
   const hs=activos().filter(h=>f>=h.inicio);
   if(!hs.length){bot('Tus hábitos empiezan más adelante. Revisa las fechas en «Mi plan».');return}
   bot('Hola, '+S.perfil.nombre+'. Vamos con '+(hs.length>1?'tus '+hs.length+' hábitos':'tu hábito')+'.');
+  if(dayK>=2)bot('Estás registrando un día pasado. Responde con lo que recuerdes: quedará marcado como registrado después, y también cuenta.');
   if(hs.some(h=>S.entries[f+'|'+h.id]))bot('Ya registraste este día. Si respondes de nuevo, se reemplaza.');
   let registrados=0;
   for(const h of hs){
@@ -596,6 +607,7 @@ async function askSenales(h,f,my){
     if(my!==runId)return;const m=ms[i];let target=f,pre='';
     if(m.siguiente){
       if(dayK===1){target=f;pre='Esta mañana, al despertar: '}
+      else if(dayK>=2){target=f;pre='La mañana siguiente, al despertar: '}
       else{target=addDays(f,-1);pre='Sobre esta mañana: ';if(target<h.inicio||S.senales[target+'|'+h.id+'|'+(i+1)])continue}
     }
     if(!intro){tag('Mi para qué'+(h.paraque?' · '+h.paraque:''));intro=true}
@@ -690,7 +702,7 @@ function renderDias(){
   const rows=Object.values(S.entries).sort((a,b)=>(b.fecha+a.habito_id).localeCompare(a.fecha+b.habito_id));
   if(!rows.length)T.append(el('tr',null,el('td',{colspan:'6',text:'Aún no hay registros. Empieza en «Registrar».'})));
   rows.forEach(e=>{const h=hab(e.habito_id)||{nombre:'—',unidad:''};const mot=(MOTIVOS.find(m=>m[0]===e.motivo)||['',''])[1];
-    T.append(el('tr',null,...[fmt(e.fecha),h.nombre,e.cumplio_habito==='si'?'Completo':e.cumplio_minima==='si'?'Mínima':'No salió',(h.medida==='fraccion'&&e.meta_dia!==undefined&&e.meta_dia!==''?(+e.meta_dia?e.veces+' de '+e.meta_dia+' ('+e.valor+' %)':'Sin ocasión'):e.valor+' '+h.unidad),e.sin_recordatorio||'—',e.pokayoke||mot||''].map(x=>el('td',{text:x}))))});
+    T.append(el('tr',null,...[fmt(e.fecha)+(tarde(e)?' · registrado después':''),h.nombre,e.cumplio_habito==='si'?'Completo':e.cumplio_minima==='si'?'Mínima':'No salió',(h.medida==='fraccion'&&e.meta_dia!==undefined&&e.meta_dia!==''?(+e.meta_dia?e.veces+' de '+e.meta_dia+' ('+e.valor+' %)':'Sin ocasión'):e.valor+' '+h.unidad),e.sin_recordatorio||'—',e.pokayoke||mot||''].map(x=>el('td',{text:x}))))});
 }
 
 /* ---------- ENVIAR ---------- */

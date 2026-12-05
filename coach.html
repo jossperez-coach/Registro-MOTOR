@@ -277,7 +277,7 @@ body.present .wrap{max-width:none;padding:12px}
     </div>
   </section>
 
-  <p class="foot">Programa piloto · diseñado por Josselyn Pérez</p>
+  <p class="foot">Programa MOTOR · diseñado por Josselyn Pérez</p>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -712,6 +712,8 @@ function delta(cur,prev,good){
   const d=cur-prev;const cls=d===0||good===0?'dl':((d>0)===(good>0)?'dl up':'dl down');
   return el('span',{class:cls,text:(d>0?'▲ +':d<0?'▼ −':'= ')+(d===0?'igual':Math.abs(d)+(good===0?'':' puntos'))});
 }
+/* registrado después: guardado 2 o más días después de la fecha registrada (el participante puede registrar hasta 7 días atrás) */
+function tardeReg(r){if(!r||!r.registrado_en)return false;const d=new Date(r.registrado_en);if(isNaN(d))return false;const l=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return ddiff(r.fecha,l)>=2}
 function dayList(h,diarios,from,to){
   const out=[];const plan=h.dias_plan||'LMXJVSD';
   for(let f=from;f<=to;f=addDays(f,1)){
@@ -719,14 +721,14 @@ function dayList(h,diarios,from,to){
     if(!p)st=r&&r.cumplio_minima==='si'?'extra':'libre';
     else if(!r)st='sin';
     else st=r.cumplio_habito==='si'?'comp':r.cumplio_minima==='si'?'min':'no';
-    out.push({f,p,st,r,frac:r&&r.meta_dia&&+r.meta_dia>0?r.veces+'/'+r.meta_dia:null,valor:r&&r.valor!==''?+r.valor:null,sinrec:r&&r.sin_recordatorio==='si',w:Math.floor(ddiff(h.inicio,f)/7),b:Math.floor(ddiff(h.inicio,f)/14)});
+    out.push({f,p,st,r,frac:r&&r.meta_dia&&+r.meta_dia>0?r.veces+'/'+r.meta_dia:null,valor:r&&r.valor!==''?+r.valor:null,sinrec:r&&r.sin_recordatorio==='si',tarde:tardeReg(r),w:Math.floor(ddiff(h.inicio,f)/7),b:Math.floor(ddiff(h.inicio,f)/14)});
   }return out;
 }
 function stat(days,obj){
   const P=days.filter(d=>d.p),c=P.filter(d=>d.st==='comp'||d.st==='min'),comp=P.filter(d=>d.st==='comp').length;
   const vals=c.map(d=>d.valor).filter(v=>v!=null&&!isNaN(v));
   const R=P.filter(d=>d.st!=='sin');
-  return {p:P.length,r:R.length,c:c.length,comp,min:c.length-comp,no:R.length-c.length,sin:P.length-R.length,cumpl:pct(c.length,R.length),registro:pct(R.length,P.length),
+  return {tarde:R.filter(d=>d.tarde).length,p:P.length,r:R.length,c:c.length,comp,min:c.length-comp,no:R.length-c.length,sin:P.length-R.length,cumpl:pct(c.length,R.length),registro:pct(R.length,P.length),
     dosis:vals.length&&+obj?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length/(+obj)*100):null,espont:pct(c.filter(d=>d.sinrec).length,c.length)};
 }
 function tile(label,big,dl,sub,sub2){return el('div',{class:'tile'},el('div',{class:'tl',text:label}),el('div',{class:'tb',text:big}),dl,el('div',{class:'ts',text:sub}),sub2?el('div',{class:'ts',text:sub2}):'')}
@@ -786,7 +788,7 @@ function renderDash(){
   const wl='Semana '+(wc+1)+(wc>0?' (última cerrada) frente a la semana '+wc:' (primera semana cerrada, todavía sin semana anterior para comparar)')+(enCurso&&lw>0?'. La semana '+(lw+1)+' está en curso ('+nDaysLw+(nDaysLw===1?' día':' días')+') y no entra en los indicadores ni en el semáforo hasta que cierre':'');
   D.append(el('div',{class:'tiles'},
     tile('Cumplimiento',cw.cumpl==null?'—':cw.cumpl+' %',delta(cw.cumpl,pw.cumpl,1),cw.c+' de '+cw.r+' días registrados','Últimos 14 días cerrados: '+(cb.cumpl==null?'—':cb.cumpl+' %')+(pb.cumpl!=null&&cb.cumpl!=null?' ('+(cb.cumpl-pb.cumpl>=0?'+':'−')+Math.abs(cb.cumpl-pb.cumpl)+' frente a los 14 anteriores)':'')),
-    tile('Registro',cw.registro==null?'—':cw.registro+' %',delta(cw.registro,pw.registro,1),cw.r+' de '+cw.p+' días planificados','Últimos 14 días cerrados: '+(cb.registro==null?'—':cb.registro+' %')+' · aparte del cumplimiento'),
+    tile('Registro',cw.registro==null?'—':cw.registro+' %',delta(cw.registro,pw.registro,1),cw.r+' de '+cw.p+' días planificados'+(cw.tarde?' · '+cw.tarde+' registrado'+(cw.tarde>1?'s':'')+' después':''),'Últimos 14 días cerrados: '+(cb.registro==null?'—':cb.registro+' %')+' · aparte del cumplimiento'),
     tile('Dosis',cw.dosis==null?'—':cw.dosis+' %',delta(cw.dosis,pw.dosis,1),'Valor medio frente al objetivo','Últimos 14 días cerrados: '+(cb.dosis==null?'—':cb.dosis+' %')+(pb.dosis!=null&&cb.dosis!=null?' ('+(cb.dosis-pb.dosis>=0?'+':'−')+Math.abs(cb.dosis-pb.dosis)+' frente a los 14 anteriores)':'')),
     tile('Días solo en la mínima',String(cw.min),delta(cw.min,lw>0?pw.min:null,0),'de '+cw.c+' días cumplidos',''),
     tile('Sin recordatorio',cw.espont==null?'—':cw.espont+' %',delta(cw.espont,pw.espont,1),'de los días cumplidos','')));

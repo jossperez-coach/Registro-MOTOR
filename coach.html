@@ -255,6 +255,13 @@ body.present .wrap{max-width:none;padding:12px}
       <div class="inline"><button class="btn sec" id="pa-agregar">Agregar texto pegado</button><button class="btn sec" id="pa-limpiar">Vaciar</button><button class="btn sec" id="pa-descargar">Descargar libro Excel maestro</button></div>
       <p class="toast" id="pa-toast"></p>
     </div>
+    <div class="card no-present" id="av-card">
+      <h2>¿Quién no está registrando?</h2>
+      <p class="muted">Solo para quienes pusieron su código de seguimiento. Aviso cuando alguien lleva 2 días planificados sin registro (sin contar hoy). Tus datos de acceso quedan solo en este navegador.</p>
+      <div class="inline"><label style="flex:1">Tu clave de lectura<input id="av-clave" type="password" autocomplete="off"></label><button class="btn sec" id="av-revisar">Revisar</button></div>
+      <p class="toast" id="av-toast"></p>
+      <div id="av-lista" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
     <div id="pa-out" hidden>
       <div class="card no-present ctrl">
         <label>Participante<select id="pa-part"></select></label>
@@ -892,6 +899,48 @@ function kpi(v,l){return el('div',{class:'kpi'},el('b',{text:v}),el('span',{text
 
 /* ---------- inicio ---------- */
 const h0=location.hash.slice(1);
+/* ---------- AVISOS: quién no está registrando ---------- */
+const AVISOS_URL=''; /* la misma dirección que en el registro */
+const AV_KEY='motor-avisos-clave',AV_CONT='motor-avisos-contactos';
+const avGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},avSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function avContactos(){try{return JSON.parse(avGet(AV_CONT)||'{}')}catch(e){return {}}}
+function diasSinRegistro(dias,inicio,fechas){/* días planificados sin registro desde el último día registrado (o desde el inicio) hasta ayer */
+  const ult=[...fechas].sort().pop()||'';const ayer=addDays(today(),-1);let n=0;
+  for(let f=ayer;f>=inicio&&f>ult;f=addDays(f,-1))if(dias[wd(f)]==='1')n++;
+  return n}
+function avAnalizar(filas){const g={};
+  filas.forEach(r=>{const k=r.codigo+'|'+r.habito;const x=g[k]=g[k]||{codigo:r.codigo,habito:r.habito,dias:'',inicio:'',fechas:new Set(),ultima:''};
+    if(r.dias)x.dias=r.dias;if(r.inicio)x.inicio=r.inicio;if(r.tipo==='dia'&&r.fecha){x.fechas.add(r.fecha);if(r.fecha>x.ultima)x.ultima=r.fecha}});
+  const porCod={};Object.values(g).forEach(x=>{if(!x.dias||!x.inicio)return;const n=diasSinRegistro(x.dias,x.inicio,x.fechas);
+    const c=porCod[x.codigo]=porCod[x.codigo]||{codigo:x.codigo,n:0,ultima:''};c.n=Math.max(c.n,n);if(x.ultima>c.ultima)c.ultima=x.ultima});
+  return Object.values(porCod).sort((a,b)=>b.n-a.n||a.codigo.localeCompare(b.codigo))}
+function avMensaje(nombre){return 'Hola'+(nombre?', '+nombre:'')+' 🌱 Veo que estos días no han llegado registros. ¿Todo bien? Si se te pasó, puedes anotar los días que faltan desde «Registrar». Y si el hábito no salió, también cuenta: es un dato, no un fracaso.'}
+function avPintar(lista){const L=$('av-lista');L.innerHTML='';const cont=avContactos();
+  if(!lista.length){L.append(el('p',{class:'muted',text:'Todavía no llegó ningún aviso. Aparecen cuando una persona pone su código y registra.'}));return}
+  const alerta=lista.filter(x=>x.n>=2),ok=lista.filter(x=>x.n<2);
+  if(!alerta.length)L.append(el('p',{class:'pill ok',text:'Todas las personas están al día.'}));
+  alerta.concat(ok).forEach(x=>{const c=cont[x.codigo]||{};
+    const nom=el('input',{value:c.nombre||'',placeholder:'Nombre','aria-label':'Nombre de '+x.codigo});
+    const tel=el('input',{value:c.tel||'',placeholder:'WhatsApp',type:'tel',inputmode:'tel','aria-label':'WhatsApp de '+x.codigo});
+    const guardar=()=>{const k=avContactos();k[x.codigo]={nombre:nom.value.trim(),tel:tel.value.trim()};avSet(AV_CONT,JSON.stringify(k))};
+    nom.addEventListener('change',guardar);tel.addEventListener('change',guardar);
+    const wa=el('a',{class:'btn'+(x.n>=2?'':' sec'),target:'_blank',rel:'noopener',text:'Enviar WhatsApp'});
+    const upd=()=>{wa.href='https://wa.me/'+waNum(tel.value||'0')+'?text='+encodeURIComponent(avMensaje(nom.value.trim()));wa.hidden=!tel.value.trim()};
+    nom.addEventListener('input',upd);tel.addEventListener('input',upd);upd();
+    L.append(el('div',{class:'card',style:'margin:0;padding:12px 14px;gap:8px'},
+      el('div',{class:'hab-top'},el('b',{text:x.codigo}),el('span',{class:'pill '+(x.n>=2?'bad':'ok'),text:x.n>=2?x.n+' días planificados sin registro':'Al día'})),
+      el('div',{class:'muted',style:'font-size:13px',text:x.ultima?'Último día registrado: '+fmt(x.ultima):'Aún no registra ningún día'}),
+      el('div',{class:'row'},nom,tel),x.n>=2?wa:null))})}
+async function avRevisar(){const t=$('av-toast');
+  if(!AVISOS_URL){t.textContent='Falta conectar tu hoja de avisos.';return}
+  const k=$('av-clave').value.trim();if(!k){t.textContent='Escribe tu clave de lectura.';return}
+  avSet(AV_KEY,k);t.textContent='Revisando…';
+  try{const r=await fetch(AVISOS_URL+'?k='+encodeURIComponent(k));const j=await r.json();
+    if(j.error){t.textContent='La clave no coincide con la de tu hoja.';return}
+    t.textContent='Revisado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'});avPintar(avAnalizar(j.filas||[]))}
+  catch(e){t.textContent='No se pudo leer la hoja. Revisa tu conexión o la dirección del programa.'}}
+$('av-revisar').addEventListener('click',avRevisar);
+$('av-clave').value=avGet(AV_KEY)||'';if(AVISOS_URL&&$('av-clave').value)avRevisar();
 show('panel');
 })();
 </script>

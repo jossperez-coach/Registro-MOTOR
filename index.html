@@ -130,6 +130,8 @@ th{background:var(--soft);font-weight:700}
           <label>Hora del recordatorio<input id="p-hora" type="time" value="20:00"></label>
           <label>WhatsApp de tu coach<input id="p-coach" type="tel" inputmode="tel"></label>
         </div>
+        <label>Código de seguimiento <span class="muted" style="font-weight:400">(opcional, te lo da tu coach)</span><input id="p-codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="Ej.: ANA-7K3"></label>
+        <p class="muted" style="margin:-6px 0 0;font-size:13px">Si lo pones, el registro le avisa a tu coach <b>solo la fecha</b> en que registras, para recordarte si pasan varios días. Lo que hiciste, tus motivos y tus notas siguen solo en este teléfono.</p>
         <h3>Tus fortalezas <span class="muted" style="font-weight:400">(desde la sesión 2)</span></h3>
         <div class="row" id="p-forts"></div>
         <label>Día de la pregunta semanal sobre fortalezas
@@ -234,6 +236,7 @@ th{background:var(--soft);font-weight:700}
 const KEY='motor-registro-v2', OLDKEY='motor-registro-v1', COACH='+593 992936687', MAXH=3;
 const COLS=['tipo','participante','habito_id','habito','tipo_habito','fecha','planificado','cumplio_habito','cumplio_minima','valor','objetivo','minima','unidad','sin_recordatorio','motivo','pokayoke','nota','srbai_1','srbai_2','srbai_3','srbai_4','srbai_prom','fortaleza','hito','hito_fecha','hito_alcanzado','dias_plan','inicio','verde','rojo','pokayokes','activo','para_que','senales','senal_n','senal_valor','registrado_en','medida','veces','meta_dia'];
 const DIAS=['L','M','X','J','V','S','D'];
+const AVISOS_URL=''; /* dirección del programa de avisos (Google Apps Script). Vacía = no se envía nada */
 const PREGUNTA_FORTALEZAS=false; /* piloto: sin pregunta semanal de fortalezas */
 const PTIPOS=['Entorno','Señal','Compromiso','Preparación'];
 const MOTIVOS=[['senal','No apareció la señal o lo olvidé'],['capacidad','Era difícil o no tuve tiempo'],['motivacion','No tenía ganas u otra prioridad'],['pokayoke','Una protección falló'],['otra','Otra razón']];
@@ -265,6 +268,17 @@ function load(){
   }}catch(e){}
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+/* Avisos al coach: solo código, hábito, días planificados, inicio y fecha registrada. Opcional. */
+const diasStr=h=>(h.dias||[]).map(x=>x?1:0).join('');
+function aviso(o){const c=(S.perfil.codigo||'').trim();if(!AVISOS_URL||!c)return;
+  S.pendAvisos=S.pendAvisos||[];S.pendAvisos.push(Object.assign({c},o));if(S.pendAvisos.length>200)S.pendAvisos=S.pendAvisos.slice(-200);save();enviarAvisos()}
+function avisoPlan(){activos().forEach(h=>aviso({t:'plan',h:h.id,d:diasStr(h),i:h.inicio}))}
+let enviando=false;
+async function enviarAvisos(){if(enviando||!AVISOS_URL||!(S.pendAvisos||[]).length||!navigator.onLine)return;enviando=true;
+  try{while(S.pendAvisos.length){const a=S.pendAvisos[0];
+    await fetch(AVISOS_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(a)});
+    S.pendAvisos.shift();save()}}catch(e){}finally{enviando=false}}
+window.addEventListener('online',()=>enviarAvisos());
 load();
 const activos=()=>S.habitos.filter(h=>h.activo);
 const hab=id=>S.habitos.find(h=>h.id===id);
@@ -338,7 +352,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(view
 
 /* ---------- MI PLAN ---------- */
 function renderPlan(){
-  const p=S.perfil;$('p-nombre').value=p.nombre;$('p-hora').value=p.hora||'20:00';$('p-coach').value=p.coach||COACH;$('p-diafort').value=String(p.diaFort??4);
+  const p=S.perfil;$('p-codigo').value=p.codigo||'';$('p-nombre').value=p.nombre;$('p-hora').value=p.hora||'20:00';$('p-coach').value=p.coach||COACH;$('p-diafort').value=String(p.diaFort??4);
   const box=$('p-forts');box.innerHTML='';
   for(let i=0;i<5;i++)box.append(el('input',{id:'p-fort-'+i,placeholder:'Fortaleza '+(i+1),'aria-label':'Fortaleza '+(i+1),value:p.fortalezas[i]||''}));
   renderHabList();
@@ -346,7 +360,8 @@ function renderPlan(){
 }
 $('perfil').addEventListener('submit',e=>{e.preventDefault();const p=S.perfil;
   p.nombre=$('p-nombre').value.trim();p.hora=$('p-hora').value||'20:00';p.coach=$('p-coach').value.trim()||COACH;p.diaFort=+$('p-diafort').value;
-  p.fortalezas=[0,1,2,3,4].map(i=>$('p-fort-'+i).value.trim());save();
+  p.fortalezas=[0,1,2,3,4].map(i=>$('p-fort-'+i).value.trim());
+  const cAnt=p.codigo||'';p.codigo=$('p-codigo').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,20);save();if(p.codigo&&p.codigo!==cAnt)avisoPlan();
   $('p-toast').textContent=activos().length?'Guardado.':'Guardado. Ahora agrega tu micro hábito.';
   $('nav').hidden=!p.nombre||!activos().length});
 function renderHabList(){
@@ -440,7 +455,7 @@ function openEditor(id){
       medidas:md.filter(m=>m.pregunta.trim()).slice(0,2).map(m=>({pregunta:m.pregunta.trim(),tipo:m.tipo,bajo:m.tipo==='escala'?m.bajo.trim():'',alto:m.tipo==='escala'?m.alto.trim():'',unidad:m.tipo==='numero'?m.unidad.trim():'',siguiente:!!m.siguiente})),editado:new Date().toISOString()});
     if(h.hito.texto!==hitoT.value.trim()||h.hito.fecha!==hitoF.value){h.hito={texto:hitoT.value.trim(),fecha:hitoF.value,alcanzado:'',fortaleza:'',respondido:''}}
     if(!id)S.habitos.push(h);save();closeEditor();renderHabList();
-    $('p-toast').textContent='Hábito guardado.';$('nav').hidden=!S.perfil.nombre||!activos().length});
+    avisoPlan();$('p-toast').textContent='Hábito guardado.';$('nav').hidden=!S.perfil.nombre||!activos().length});
   E.append(f);iNom.focus({preventScroll:true});
 }
 function closeEditor(){$('h-editor').hidden=true;$('h-editor').innerHTML='';$('h-nuevo').hidden=false}
@@ -540,7 +555,7 @@ async function startChat(){
     }
     }
     if(e.cumplio_minima==='si'){bot('¿Lo hiciste sin que nada te lo recordara?');e.sin_recordatorio=await choose([['Sí, solo/a','si'],['Necesité recordatorio','no']])}
-    e.registrado_en=new Date().toISOString();S.entries[f+'|'+h.id]=e;save();registrados++;
+    e.registrado_en=new Date().toISOString();S.entries[f+'|'+h.id]=e;save();registrados++;aviso({t:'dia',h:h.id,d:diasStr(h),i:h.inicio,f});
     await askSenales(h,f,my);
   }
   if(my!==runId)return;
@@ -850,6 +865,7 @@ function kpi(v,l){return el('div',{class:'kpi'},el('b',{text:v}),el('span',{text
 
 /* ---------- inicio ---------- */
 const h0=location.hash.slice(1);
+enviarAvisos();
 show(views.includes(h0)?h0:(S.perfil.nombre&&activos().length?'registrar':'plan'));
 })();
 </script>
